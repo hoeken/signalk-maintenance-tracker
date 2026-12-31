@@ -1,13 +1,12 @@
 import * as path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Router } from 'express';
 import { PluginOptions, schema, withDefaults } from './config';
 import { openDatabase } from './db/database';
 import { MaintenanceService } from './service';
 import { NotificationManager } from './signalk/notifications';
 import { PathPublisher } from './signalk/paths';
 import { RuntimeManager } from './signalk/runtime';
-import { mountApi, Services } from './api/router';
+import { mountApi, PluginRouter, Services } from './api/router';
 import { StowageClient } from './stowage/client';
 import { FileStore } from './files/store';
 
@@ -112,7 +111,7 @@ export = function (app: any) {
       app.debug?.(`${PLUGIN_ID} stopped`);
     },
 
-    registerWithRouter(router: Router) {
+    registerWithRouter(router: PluginRouter) {
       // May be called before start(); handlers respond 503 until started.
       mountApi(router, () => services);
     },
