@@ -90,7 +90,8 @@ anything.
 ## REST API
 
 Mounted at `/plugins/signalk-maintenance-tracker/api` (access controlled by
-the SignalK server — currently admin):
+the SignalK server: `GET` needs a login that may read, everything else needs
+admin; servers without per-route plugin permissions require admin for all):
 
 - `GET/POST /tasks`, `GET/PUT/DELETE /tasks/:slug`
 - `GET/POST /tasks/:slug/logs` (POST = mark complete)

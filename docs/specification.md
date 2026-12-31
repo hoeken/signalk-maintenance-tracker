@@ -583,8 +583,8 @@ with no post-Chromium-69 runtime-API dependencies (§7.9).
   error normalization. It sends `credentials: 'same-origin'` so the SignalK session
   cookie rides along (§7.7). On any `401`/`403` it marks the session logged-out and
   prompts re-login (a toast + `openLoginModal()`, §7.2/§7.7) — covering both an
-  expired session on a write and (given today's admin-only API) reads made while
-  logged out.
+  expired session on a write and reads made while logged out on a server that
+  does not allow them.
 - A `createResource(key, fetcher, { refetchInterval })` helper returns a signal of
   `{ data, error, loading }`, dedupes by `key`, and (when an interval is set) polls
   via a single shared `setInterval` while at least one component is subscribed. Hooks
@@ -639,11 +639,11 @@ sent automatically with every subsequent request (API calls and loginStatus/logo
 > deployment is found where the cookie isn't usable, the returned `token` can be
 > stored and attached as `Authorization: Bearer <token>` — the spec supports both.)
 
-> **Current-server caveat:** today SignalK requires _admin_ credentials for **all**
-> plugin API routes, so in practice a user must log in (as admin) to load _any_
-> data. The logged-out read-only experience becomes real once SignalK enforces
-> per-route permission levels (§9); the gating above is already written for that
-> future and needs no change when it lands.
+> **Server caveat:** reads work for any login, and logged out if the server allows
+> read-only access without a login (§9). Writes still need an _admin_ login, but
+> the gating above only checks `isLoggedIn`, so a non-admin login sees write
+> buttons the server will refuse. Servers without per-route plugin permissions
+> require _admin_ for reads too.
 
 ### 7.8 Markdown rendering & safety
 
@@ -728,10 +728,9 @@ string } }` with appropriate HTTP status codes. List endpoints return
 
 **Access control:** enforced by SignalK, not the plugin. Requests carry the
 server's session (cookie or bearer token); SignalK decides who may reach these
-routes and returns `401`/`403` itself. Today that means _admin_ is required for
-all routes below; a future SignalK release will let the plugin declare a
-per-route permission level (read for `GET`, write for mutations). The handlers
-assume authorization has already passed and never re-check it (§9).
+routes and returns `401`/`403` itself. The plugin declares `GET` routes as
+`readonly`; all other routes require _admin_. The handlers assume authorization
+has already passed and never re-check it (§9).
 
 ### 8.1 Tasks
 
@@ -958,14 +957,13 @@ See §7.7 for the frontend flow and §9 for how these gate the plugin's own rout
 **The plugin builds no authorization of its own.** Access control is entirely the
 SignalK server's responsibility:
 
-- **Today:** SignalK requires _admin_ credentials for every route registered via
-  `registerWithRouter`. So all plugin endpoints (reads included) are admin-only,
-  enforced by the server before a request ever reaches a handler.
-- **Future:** a planned SignalK release lets a plugin declare the required
-  permission level per route (read for `GET`, write for mutations); SignalK will
-  enforce it and the logged-out read-only experience (§7.7) becomes real. This is
-  expected to need only a small route-annotation change here, not a new auth
-  layer.
+- **Reads:** every `GET` route is registered through `router.access('readonly')`,
+  so any login that may read can use it. If the server allows read-only access
+  without a login, reads work logged out too (§7.7).
+- **Writes:** all other routes are registered on the plain router, which SignalK
+  keeps _admin_-only.
+- **Older servers** without `router.access` get every route on the plain router,
+  so all of them, reads included, require _admin_.
 
 Consequently the route handlers assume authorization has already passed and never
 re-check it — no `requireWrite`, no permission logic in the plugin.
@@ -1109,8 +1107,7 @@ These were open during drafting and are now settled:
   both `/signalk-maintenance-tracker/` and `…/index.html`; a hash router needs no
   server-side SPA fallback. (§7.1)
 - **Access control:** owned entirely by SignalK — the plugin builds no authz.
-  Today all plugin routes are admin-only; a future SignalK release adds per-route
-  permission levels. The webapp does login/logout/loginStatus against SignalK's
+  `GET` routes are declared `readonly`, all others are admin-only. The webapp does login/logout/loginStatus against SignalK's
   native `/signalk/v1/auth/*` endpoints and gates its editing UI on the logged-in
   state. (§7.7, §8.7, §9)
 - **Principal accessor:** a build-time detail only, used solely to stamp

@@ -18,6 +18,15 @@ export interface Services {
 
 type Handler = (req: Request, res: Response) => void;
 
+/**
+ * The router SignalK passes to registerWithRouter. Routes registered on it
+ * directly need admin; `access(level)` opens a route up to readonly or
+ * readwrite logins. Optional because older servers do not have it.
+ */
+export type PluginRouter = Router & {
+  access?: (level: 'readonly' | 'readwrite') => Pick<Router, 'get'>;
+};
+
 /** Cookie/authorization headers from the incoming request, forwarded
  * verbatim when we call out to signalk-stowage-mgmt on the caller's behalf
  * (docs/inventory-interaction.md — no separate service credentials). */
@@ -36,12 +45,16 @@ function forwardableHeaders(req: Request): Record<string, string> {
  * here live under /api/*.
  *
  * No authorization here by design (§9): SignalK gates access to these routes
- * before requests reach us.
+ * before requests reach us. We only declare the level: GET routes go on
+ * `readRoutes`, open to any login that may read; everything that writes stays
+ * on `router`, which is admin only.
  */
 export function mountApi(
-  router: Router,
+  router: PluginRouter,
   getServices: () => Services | null,
 ): void {
+  const readRoutes = router.access?.('readonly') ?? router;
+
   router.use(jsonBody);
 
   const withServices =
@@ -82,7 +95,7 @@ export function mountApi(
 
   // ---- tasks (§8.1) ----
 
-  router.get(
+  readRoutes.get(
     '/api/tasks',
     withServices((s, req, res) => {
       res.json(s.service.listTasks(parseTaskListQuery(req)));
@@ -96,7 +109,7 @@ export function mountApi(
     }),
   );
 
-  router.get(
+  readRoutes.get(
     '/api/tasks/:slug',
     withServices((s, req, res) => {
       res.json(s.service.getTask(req.params.slug));
@@ -120,7 +133,7 @@ export function mountApi(
 
   // ---- files (§8.6) ----
 
-  router.get(
+  readRoutes.get(
     '/api/tasks/:slug/files',
     withServices((s, req, res) => {
       res.json({ data: s.service.listFiles(req.params.slug) });
@@ -143,7 +156,7 @@ export function mountApi(
     }),
   );
 
-  router.get(
+  readRoutes.get(
     '/api/tasks/:slug/files/:id',
     withServices((s, req, res) => {
       const { file, absPath } = s.service.getFile(
@@ -164,7 +177,7 @@ export function mountApi(
 
   // ---- log entry files (§8.6) — same protocol, hung off a log entry ----
 
-  router.get(
+  readRoutes.get(
     '/api/logs/:id/files',
     withServices((s, req, res) => {
       res.json({ data: s.service.listLogFiles(intParam(req.params.id)) });
@@ -183,7 +196,7 @@ export function mountApi(
     }),
   );
 
-  router.get(
+  readRoutes.get(
     '/api/logs/:id/files/:fileId',
     withServices((s, req, res) => {
       const { file, absPath } = s.service.getLogFile(
@@ -207,7 +220,7 @@ export function mountApi(
 
   // ---- logs (§8.2) ----
 
-  router.get(
+  readRoutes.get(
     '/api/tasks/:slug/logs',
     withServices((s, req, res) => {
       res.json({ data: s.service.listTaskLogs(req.params.slug) });
@@ -238,7 +251,7 @@ export function mountApi(
     }),
   );
 
-  router.get(
+  readRoutes.get(
     '/api/logs',
     withServices((s, req, res) => {
       const { page, pageSize } = parsePaging(req);
@@ -277,7 +290,7 @@ export function mountApi(
 
   // ---- tags (§8.3) ----
 
-  router.get(
+  readRoutes.get(
     '/api/tags',
     withServices((s, _req, res) => {
       res.json({ data: s.service.listTags() });
@@ -286,7 +299,7 @@ export function mountApi(
 
   // ---- stats ----
 
-  router.get(
+  readRoutes.get(
     '/api/stats',
     withServices((s, _req, res) => {
       res.json(s.service.stats());
@@ -295,7 +308,7 @@ export function mountApi(
 
   // ---- health (§8.5) ----
 
-  router.get(
+  readRoutes.get(
     '/api/health',
     withServices((s, _req, res) => {
       res.json({
